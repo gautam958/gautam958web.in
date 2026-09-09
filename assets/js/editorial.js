@@ -158,4 +158,79 @@
     );
     statNums.forEach(function (el) { so.observe(el); });
   }
+
+  /* ---- Visitor Tracking (Azure Function API) ---- */
+  (function trackVisitor() {
+    var API_URL = 'https://communication-fn.azurewebsites.net/api/visitors?code=SFX8VCrbCZSKzGtBLYsM4KIPWEeyqyDkqF0xItiWF63-AzFumJqcJw==';
+
+    /* sello_vid: stable anonymous visitor id */
+    function getOrCreateVisitorId() {
+      var vid = localStorage.getItem('sello_vid');
+      if (vid) return vid;
+      vid = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(
+        /[xy]/g,
+        function (c) {
+          var r = (Math.random() * 16) | 0;
+          var v = c === 'x' ? r : (r & 0x3) | 0x8;
+          return v.toString(16);
+        },
+      );
+      localStorage.setItem('sello_vid', vid);
+      return vid;
+    }
+
+    var visitorId = getOrCreateVisitorId();
+    var ua = navigator.userAgent;
+
+    function parseBrowser(u) {
+      if (u.indexOf('Edg/') > -1) return 'Edge';
+      if (u.indexOf('OPR/') > -1) return 'Opera';
+      if (u.indexOf('Firefox/') > -1) return 'Firefox';
+      if (u.indexOf('Chrome/') > -1 && u.indexOf('Safari/') > -1)
+        return 'Chrome';
+      if (u.indexOf('Safari/') > -1) return 'Safari';
+      return 'Other';
+    }
+
+    function parseOS(u) {
+      if (u.indexOf('Win') > -1) return 'Windows';
+      if (u.indexOf('Mac') > -1) return 'macOS';
+      if (u.indexOf('Linux') > -1) return 'Linux';
+      if (u.indexOf('Android') > -1) return 'Android';
+      if (u.indexOf('iPhone') > -1 || u.indexOf('iPad') > -1) return 'iOS';
+      return 'Unknown';
+    }
+
+    function parseDevice(u) {
+      if (u.indexOf('Mobile') > -1 || u.indexOf('Android') > -1)
+        return 'Mobile';
+      if (u.indexOf('iPad') > -1 || u.indexOf('Tablet') > -1)
+        return 'Tablet';
+      return 'Desktop';
+    }
+
+    function buildEntry() {
+      return {
+        sello_vid: visitorId,
+        timestamp: new Date().toISOString(),
+        page: window.location.pathname,
+        url: window.location.href,
+        referrer: document.referrer || 'direct',
+        userAgent: ua,
+        browser: parseBrowser(ua),
+        os: parseOS(ua),
+        deviceType: parseDevice(ua),
+        language: navigator.language,
+        screen: screen.width + 'x' + screen.height,
+      };
+    }
+
+    /* Main: POST visit to Azure Function */
+    var entry = buildEntry();
+    fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(entry),
+    }).catch(function () {});
+  })();
 })();
